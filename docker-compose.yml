@@ -1,0 +1,70 @@
+services:
+  spark-master:
+    image: apache/spark:3.5.1
+    container_name: spark-master
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    ports:
+      - "${SPARK_UI_PORT:-8080}:8080"
+      - "${SPARK_MASTER_PORT:-7077}:7077"
+  spark-worker:
+    image: apache/spark:3.5.1
+    container_name: spark-worker
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    depends_on:
+      spark-master:
+        condition: service_started
+    environment:
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:-minioadmin}
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lakehouse-app
+    depends_on:
+      spark-master:
+        condition: service_started
+      minio:
+        condition: service_healthy
+    environment:
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio:9000}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - SPARK_MASTER_URL=${SPARK_MASTER_URL:-spark://spark-master:7077}
+      - HOME=/tmp
+      - SPARK_SUBMIT_OPTS=-Divy.home=/tmp/.ivy2 -Divy.cache.dir=/tmp/.ivy2/cache
+    command: >
+      /bin/bash -c "
+      /opt/spark/bin/spark-submit
+      --master ${SPARK_MASTER_URL:-spark://spark-master:7077}
+      --deploy-mode client
+      --jars /opt/app/jars/delta-spark_2.12-3.2.0.jar,/opt/app/jars/delta-storage-3.2.0.jar,/opt/app/jars/antlr4-runtime-4.9.3.jar,/opt/app/jars/hadoop-aws-3.3.4.jar,/opt/app/jars/aws-java-sdk-bundle-1.12.262.jar,/opt/app/jars/wildfly-openssl-1.0.7.Final.jar
+      --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension
+      --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog
+      --conf spark.hadoop.fs.s3a.impl=org.apache.hadoop.fs.s3a.S3AFileSystem
+      --conf spark.hadoop.fs.s3a.endpoint=${MINIO_ENDPOINT:-http://minio:9000}
+      --conf spark.hadoop.fs.s3a.access.key=${MINIO_ACCESS_KEY:-minioadmin}
+      --conf spark.hadoop.fs.s3a.secret.key=${MINIO_SECRET_KEY:-minioadmin}
+      --conf spark.hadoop.fs.s3a.path.style.access=true
+      --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false
+      --conf spark.sql.shuffle.partitions=4
+      --conf spark.jars.ivy=/tmp/.ivy2
+      /opt/app/src/pipeline.py
+      "

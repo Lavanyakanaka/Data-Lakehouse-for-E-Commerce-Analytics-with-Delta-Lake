@@ -1,0 +1,16 @@
+product_id,product_name,category,price,stock_quantity
+1,Wireless Mouse,Electronics,25.99,150
+2,Mechanical Keyboard,Electronics,89.50,80
+3,USB-C Cable,Electronics,9.99,300
+4,Running Shoes,Sports,120.00,60
+5,Yoga Mat,Sports,35.50,120
+6,Dumbbell Set,Sports,75.00,40
+7,Coffee Maker,Home,65.00,70
+8,Air Fryer,Home,110.00,55
+9,Desk Lamp,Home,22.75,140
+10,Notebook Pack,Stationery,12.40,500
+11,Ballpoint Pen Set,Stationery,7.99,650
+12,Office Chair,Furniture,199.99,35
+13,Standing Desk,Furniture,349.00,20
+14,Water Bottle,Sports,18.20,220
+15,Smartphone Stand,Electronics,14.90,280
